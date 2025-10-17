@@ -1,47 +1,56 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+import logging
+import os
 
 app = FastAPI()
 
-# Existing model for /echo
-class Message(BaseModel):
-    text: str
+# --- Logging Setup ---
+logging.basicConfig(
+    filename="logs.txt",
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
 
-# New model for project tasks
-class TaskRequest(BaseModel):
-    email: str
-    secret: str
-    task: str
-    round: int
-    nonce: str
-    brief: str
+SECRET = os.getenv("SECRET", "12345")
 
-# GET endpoint - home page
 @app.get("/")
-def home():
-    return {"message": "🚀 FastAPI app is running successfully!"}
+async def home():
+    return {"status": "running", "message": "FastAPI server is live!"}
 
-# POST endpoint - echo
-@app.post("/echo")
-def echo(msg: Message):
-    return {"you_sent": msg.text}
+@app.get("/task")
+async def get_task():
+    return {"message": "Use POST method to send task data."}
 
-# POST endpoint - handle task requests
 @app.post("/task")
-def handle_task(request: TaskRequest):
-    """
-    For now, this just echoes back some fields to confirm receipt.
-    Later, you can add logic to process tasks like "build" and "revise".
-    """
-    # Example: print to console (useful for debugging on Render)
-    print(f"Received task: {request.task} from {request.email}, round {request.round}")
+async def receive_task(request: Request):
+    try:
+        data = await request.json()
+        email = data.get("email")
+        secret = data.get("secret")
+        task = data.get("task")
+        round_ = data.get("round")
+        nonce = data.get("nonce")
+        brief = data.get("brief")
 
-    # Respond with basic info
-    return {
-        "status": "received",
-        "email": request.email,
-        "task": request.task,
-        "round": request.round,
-        "nonce": request.nonce,
-        "brief": request.brief
-    }
+        if secret != SECRET:
+            logging.warning(f"Invalid secret: {secret}")
+            return JSONResponse(status_code=403, content={"error": "Forbidden"})
+
+        logging.info(f"Received: {data}")
+        return {
+            "status": "received",
+            "email": email,
+            "task": task,
+            "round": round_,
+            "nonce": nonce,
+            "brief": brief
+        }
+
+    except Exception as e:
+        logging.error(f"Error: {e}")
+        return JSONResponse(status_code=400, content={"error": str(e)})
+
+@app.post("/ping")
+async def ping():
+    return {"ping": "pong"}
